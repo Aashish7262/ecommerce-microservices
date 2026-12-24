@@ -1,0 +1,110 @@
+
+services:
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VHOST:-/}
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:6379:6379"
+
+  postgres:
+    container_name: postgres_container
+    image: postgres:14
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      PGDATA: /data/postgres
+    volumes:
+      - postgres:/data/postgres
+    ports:
+      - "127.0.0.1:5432:5432"
+    networks:
+      - postgres
+    restart: unless-stopped
+
+  pgadmin:
+    container_name: pgadmin_container
+    image: dpage/pgadmin4
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD}
+      PGADMIN_CONFIG_SERVER_MODE: "False"
+    volumes:
+      - pgadmin:/var/lib/pgadmin
+    ports:
+      - "127.0.0.1:5050:80"
+    networks:
+      - postgres
+    restart: unless-stopped
+
+  mongodb:
+    image: mongo:8.0
+    ports:
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - mongodb:/data/db
+    restart: unless-stopped
+
+
+  loki:
+    image: grafana/loki:3.6.3
+    command: -config.file=/etc/loki/local.yaml
+    volumes:
+      - ./additional/evaluate-loki/loki-config.yaml:/etc/loki/local.yaml:ro
+      - loki-data:/loki
+
+  alloy:
+    image: grafana/alloy:v1.14.0
+    depends_on: [loki]
+    command: ["run", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
+    environment:
+      PROJECT_NAME: ${COMPOSE_PROJECT_NAME}
+    volumes:
+      - ./additional/evaluate-loki/alloy-local-config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - "${USERPROFILE:-${HOME}}/.microservice-logs:/logs:ro"
+      - alloy-data:/var/lib/alloy/data
+
+  grafana:
+    image: grafana/grafana:12.3.1
+    depends_on: [loki]
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./additional/evaluate-loki/provisioning:/etc/grafana/provisioning:ro
+      - ./additional/evaluate-loki/dashboards:/var/lib/grafana/dashboards:ro
+
+  zipkin:
+    image: openzipkin/zipkin:latest
+    container_name: zipkin
+    ports:
+      - "127.0.0.1:9411:9411"
+    restart: unless-stopped
+
+networks:
+  postgres:
+    external: true
+    name: postgres
+
+volumes:
+  rabbitmq-data:
+  postgres:
+    external: true
+    name: postgres
+  pgadmin:
+  mongodb:
+  loki-data:
+  alloy-data:
+  grafana-data:

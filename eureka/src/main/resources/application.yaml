@@ -1,0 +1,20 @@
+spring:
+  application:
+    name: eureka
+
+server:
+   port: 8761
+
+eureka:
+  client:
+    register-with-eureka: false
+
+    fetch-registry: false
+
+logging:
+  file:
+    name: "${user.home}/.microservice-logs/${spring.application.name}.log"
+  logback:
+    rollingpolicy:
+      max-history: 3
+      total-size-cap: 100MB

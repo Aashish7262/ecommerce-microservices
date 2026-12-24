@@ -1,0 +1,127 @@
+{
+  "info": {
+    "name": "Section 19 • Resilience4j and Gateway",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Run individual requests or a single folder. Cart POST writes data when successful."
+  },
+  "variable": [
+    {
+      "key": "gateway",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "order",
+      "value": "http://localhost:8083"
+    },
+    {
+      "key": "product",
+      "value": "http://localhost:8082"
+    },
+    {
+      "key": "userId",
+      "value": "YOUR_USER_ID"
+    },
+    {
+      "key": "productId",
+      "value": "1"
+    }
+  ],
+  "item": [
+    {
+      "name": "01  Healthy product",
+      "request": {
+        "method": "GET",
+        "url": "{{gateway}}/api/products/simulate",
+        "description": "Expect 200."
+      }
+    },
+    {
+      "name": "02  Direct simulated failure",
+      "request": {
+        "method": "GET",
+        "url": "{{product}}/api/products/simulate?fail=true",
+        "description": "Expect 500. Does not change product data."
+      }
+    },
+    {
+      "name": "03  Gateway fallback and retry",
+      "request": {
+        "method": "GET",
+        "url": "{{gateway}}/api/products/simulate?fail=true",
+        "description": "Expect 503. Repeat until OPEN. See gateway logs for retries."
+      }
+    },
+    {
+      "name": "04  Gateway breaker",
+      "request": {
+        "method": "GET",
+        "url": "{{gateway}}/actuator/circuitbreakers",
+        "description": "Look for ecomBreaker."
+      }
+    },
+    {
+      "name": "05  Order limit • run 3 iterations, no delay",
+      "item": [
+        {
+          "name": "Message",
+          "request": {
+            "method": "GET",
+            "url": "{{order}}/message",
+            "description": "Two messages per four seconds. Excess calls receive Hello Fallback."
+          }
+        }
+      ]
+    },
+    {
+      "name": "06  Redis limit • run 50 iterations, no delay",
+      "item": [
+        {
+          "name": "Burst",
+          "request": {
+            "method": "GET",
+            "url": "{{gateway}}/api/products/simulate",
+            "description": "Use a healthy circuit. Above 10 per second after the burst capacity of 20, expect 429."
+          }
+        }
+      ]
+    },
+    {
+      "name": "07  Cart • writes when successful",
+      "request": {
+        "method": "POST",
+        "url": "{{order}}/api/cart",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-User-ID",
+            "value": "{{userId}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"productId\": {{productId}},\n  \"quantity\": 1\n}"
+        },
+        "description": "Use a valid user. Stop Product only to observe 503 and retries. If Product is healthy this adds an item."
+      }
+    },
+    {
+      "name": "08  Product lookup retries",
+      "request": {
+        "method": "GET",
+        "url": "{{order}}/actuator/retryevents",
+        "description": "Inspect retryBreaker."
+      }
+    },
+    {
+      "name": "09  Order breaker",
+      "request": {
+        "method": "GET",
+        "url": "{{order}}/actuator/circuitbreakers",
+        "description": "Inspect productService."
+      }
+    }
+  ]
+}

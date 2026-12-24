@@ -1,0 +1,63 @@
+discovery.docker "flog_scrape" {
+  host = "unix:///var/run/docker.sock"
+  refresh_interval = "5s"
+  filter {
+    name = "label"
+    values = ["com.docker.compose.project=" + sys.env("PROJECT_NAME")]
+  }
+}
+
+discovery.relabel "flog_scrape" {
+  targets = []
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex = "/(.*)"
+    target_label = "container"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label = "service_name"
+  }
+}
+
+loki.source.docker "flog_scrape" {
+  host = "unix:///var/run/docker.sock"
+  targets = discovery.docker.flog_scrape.targets
+  relabel_rules = discovery.relabel.flog_scrape.rules
+  labels = {job = "docker"}
+  forward_to = [loki.write.local.receiver]
+}
+
+local.file_match "spring" {
+  path_targets = [
+    {__path__ = "/logs/order-service.log", job = "spring", service_name = "order-service"},
+    {__path__ = "/logs/user-service.log", job = "spring", service_name = "user-service"},
+    {__path__ = "/logs/product-service.log", job = "spring", service_name = "product-service"},
+    {__path__ = "/logs/eureka.log", job = "spring", service_name = "eureka"},
+  ]
+  sync_period = "5s"
+}
+
+loki.source.file "spring" {
+  targets = local.file_match.spring.targets
+  forward_to = [loki.process.spring.receiver]
+}
+
+loki.process "spring" {
+  stage.multiline {
+    firstline = "^\\d{4}-\\d{2}-\\d{2}"
+  }
+  stage.regex {
+    expression = "^\\S+\\s+(?P<level>TRACE|DEBUG|INFO|WARN|ERROR|FATAL)\\b"
+  }
+  stage.labels {
+    values = {level = ""}
+  }
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

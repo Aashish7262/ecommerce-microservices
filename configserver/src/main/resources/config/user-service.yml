@@ -1,0 +1,24 @@
+spring:
+  mongodb:
+    uri: ${MONGODB_URI:mongodb://localhost:27017/userdb}
+
+
+eureka:
+  instance:
+    prefer-ip-address: true
+    ip-address: 127.0.0.1
+  client:
+    serviceUrl:
+      defaultZone: http://localhost:8761/eureka/
+    register-with-eureka: true
+    fetch-registry: true
+server:
+  port: 8081
+
+logging:
+  file:
+    name: "${user.home}/.microservice-logs/${spring.application.name}.log"
+  logback:
+    rollingpolicy:
+      max-history: 3
+      total-size-cap: 100MB

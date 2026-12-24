@@ -1,0 +1,97 @@
+spring:
+  cloud:
+    stream:
+      output-bindings: createOrder-out-0
+      bindings:
+        createOrder-out-0:
+          destination: order-created
+          content-type: application/json
+      kafka:
+        bindings:
+          createOrder-out-0:
+            producer:
+              sync: true
+        binder:
+          brokers: ${KAFKA_BROKERS:localhost:9092}
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/order
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    database: postgresql
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    database-platform: org.hibernate.dialect.PostgreSQLDialect
+
+  h2:
+    console:
+      enabled: false
+
+logging:
+  file:
+    name: "${user.home}/.microservice-logs/${spring.application.name}.log"
+  logback:
+    rollingpolicy:
+      max-history: 3
+      total-size-cap: 100MB
+  level:
+    org.hibernate.orm.jdbc.bind: TRACE
+eureka:
+  instance:
+    prefer-ip-address: true
+    ip-address: 127.0.0.1
+  client:
+    serviceUrl:
+      defaultZone: http://localhost:8761/eureka/
+    register-with-eureka: true
+    fetch-registry: true
+server:
+  port: 8083
+
+
+# Circuit Breaker
+resilience4j:
+  circuitbreaker:
+    instances:
+      productService:
+        registerHealthIndicator: true
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        permittedNumberOfCallsInHalfOpenState: 3
+        waitDurationInOpenState: 10s
+        failureRateThreshold: 50
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+        slidingWindowType: count_based
+        ignoreExceptions:
+          - org.springframework.web.client.HttpClientErrorException
+    circuitBreakerAspectOrder: 1
+  retry:
+    retryAspectOrder: 2
+    instances:
+      retryBreaker:
+        maxAttempts: 5
+        waitDuration: 5s
+        retryExceptions:
+          - org.springframework.web.client.ResourceAccessException
+          - org.springframework.web.client.HttpServerErrorException
+          - java.lang.IllegalStateException
+  ratelimiter:
+    instances:
+      rateBreaker:
+        timeout-duration: 0
+        limit-refresh-period: 4s
+        limit-for-period: 2
+
+management:
+  health:
+    circuitbreakers:
+      enabled: true
+  endpoint:
+    health:
+      show-details: always
+  endpoints:
+    web:
+      exposure:
+        include: health,circuitbreakers,circuitbreakerevents,retries,retryevents,ratelimiters,ratelimiterevents
